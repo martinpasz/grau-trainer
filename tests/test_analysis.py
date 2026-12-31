@@ -13,9 +13,30 @@ import chess
 import app
 import theory
 import openings
+import tutor
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_tutor_describes_legal_capture_and_rejects_illegal_move(self):
+        board = chess.Board()
+        for san in ('e4', 'd5'):
+            board.push_san(san)
+        facts = tutor.describe({'fen': board.fen(), 'played_uci': 'e4d5', 'played': 'exd5', 'best': 'exd5'})
+        self.assertTrue(any('captura' in fact and 'd5' in fact for fact in facts))
+        with self.assertRaises(ValueError):
+            tutor.describe({'fen': board.fen(), 'played_uci': 'e4e7'})
+
+    @patch.dict(os.environ, {'OPENAI_API_KEY': 'test-only-key'})
+    @patch('app.urllib.request.urlopen')
+    @patch('app.theory.references', return_value=[])
+    def test_conversation_includes_question_and_history(self, references, urlopen):
+        urlopen.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"Respuesta"}}]}'
+        context = {'profile': '1000-1500', 'moments': [{'fen': chess.STARTING_FEN}], 'recent_moves': ['1. e4']}
+        self.assertEqual(app.coach(context, 'Por qué?', [{'role': 'user', 'content': 'Hola'}]), 'Respuesta')
+        payload = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(payload['messages'][-1]['content'], 'Por qué?')
+        self.assertEqual(payload['messages'][-2]['content'], 'Hola')
+
     def test_opening_identification_and_transposition(self):
         one = chess.Board()
         for san in ('d4', 'd5', 'Nf3', 'Nf6', 'Bf4'):

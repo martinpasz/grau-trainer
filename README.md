@@ -39,4 +39,8 @@ El servidor está limitado a localhost y es para uso personal. Antes de publicar
 
 La profundidad es una aproximación configurable: las evaluaciones pueden cambiar con más tiempo. Los perfiles modifican la instrucción del coach, no la fuerza del motor. Se muestran tableros y líneas en notación algebraica. Las referencias teóricas son coincidencias aproximadas por tema, no un análisis completo de la partida. Las respuestas de IA pueden contener errores y deben contrastarse con la posición y el motor. No se pretende inferir la causa mental de una jugada con certeza.
 
+## Chat con el entrenador
+
+Seleccioná una jugada para ver observaciones calculadas localmente y hacer preguntas. Para generar respuestas conversacionales, configurá `OPENAI_API_KEY` como variable de entorno antes de iniciar `app.py` (por ejemplo, en PowerShell: `$env:OPENAI_API_KEY = "tu_clave"`; luego `.runtime\python\python.exe app.py --open`). No pegues la clave en el chat ni la guardes en el repositorio. El uso de la API puede tener costo. Una suscripción de ChatGPT no configura automáticamente la API. Las posiciones, preguntas, historial de esa jugada y fragmentos pertinentes de los libros se envían a OpenAI al preguntar; las observaciones automáticas se calculan localmente. La conversación se mantiene en la pestaña y se pierde al recargarla.
+
 Las piezas son [Sahne de BarioIsCoding](https://github.com/BarioIsCoding/Sahne-Chess-Checkers-Pieces), distribuidas bajo MIT-0. Los archivos y la licencia están en `assets/sahne/`.
