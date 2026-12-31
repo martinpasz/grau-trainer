@@ -2,8 +2,12 @@
 import io
 import json
 import os
+import errno
+import socket
+import sys
 import urllib.error
 import urllib.request
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -73,7 +77,7 @@ def analyze(pgn, profile, side, depth):
             else:
                 board.push(move)
     results.sort(key=lambda item: item["loss_cp"], reverse=True)
-    return {"headers": dict(game.headers), "profile": profile, "depth": depth, "moments": results[:8]}
+    return {"api_version": 2, "headers": dict(game.headers), "profile": profile, "depth": depth, "moments": results[:8]}
 
 
 def coach(analysis):
@@ -94,6 +98,17 @@ def coach(analysis):
         return json.load(response)["choices"][0]["message"]["content"]
 
 
+class LocalServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR can allow another process to bind the same port.
+    # Use exclusive binding so the launcher can reliably detect an old server.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
@@ -109,6 +124,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -156,7 +172,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def create_server(port, allow_fallback=False):
+    try:
+        return LocalServer(("127.0.0.1", port), Handler)
+    except OSError as exc:
+        if not allow_fallback or (exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) != 10048):
+            raise
+        return LocalServer(("127.0.0.1", 0), Handler)
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Grau Trainer: http://127.0.0.1:{port}")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    open_browser = "--open" in sys.argv[1:]
+    server = create_server(port, allow_fallback=open_browser)
+    url = f"http://127.0.0.1:{server.server_port}/"
+    print(f"Grau Trainer: {url}", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    server.serve_forever()

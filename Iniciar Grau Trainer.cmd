@@ -5,6 +5,5 @@ if not exist ".runtime\python\python.exe" (
   pause
   exit /b 1
 )
-start "" "http://127.0.0.1:8000"
-".runtime\python\python.exe" app.py
+".runtime\python\python.exe" app.py --open
 pause
