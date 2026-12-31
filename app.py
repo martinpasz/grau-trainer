@@ -36,7 +36,8 @@ def analyze(pgn, profile, side, depth):
     nodes = list(game.mainline())
     if not nodes or len(nodes) > 300:
         raise ValueError("La partida debe tener entre 1 y 300 medias jugadas.")
-    engine_path = os.environ.get("STOCKFISH_PATH", "stockfish")
+    bundled_engine = ROOT / ".runtime" / "engine" / "stockfish" / "stockfish-windows-x86-64-universal.exe"
+    engine_path = os.environ.get("STOCKFISH_PATH", str(bundled_engine) if bundled_engine.exists() else "stockfish")
     results = []
     with chess.engine.SimpleEngine.popen_uci(engine_path, timeout=15) as engine:
         engine.configure({"Threads": 1, "Hash": 32})
@@ -50,6 +51,7 @@ def analyze(pgn, profile, side, depth):
                 before = engine.analyse(board, chess.engine.Limit(depth=depth))
                 best = before.get("pv", [])
                 best_san = board.san(best[0]) if best else None
+                line_san = board.variation_san(best[:6]) if best else ""
                 fen = board.fen()
                 board.push(move)
                 after = engine.analyse(board, chess.engine.Limit(depth=depth)) if not board.is_game_over() else {"score": chess.engine.PovScore(chess.engine.Mate(0) if board.is_checkmate() else chess.engine.Cp(0), board.turn)}
@@ -58,7 +60,7 @@ def analyze(pgn, profile, side, depth):
                 loss = max(0, a - b)
                 results.append({"move": label, "fen": fen, "played": san, "best": best_san,
                                 "before": score_data(before["score"], player), "after": score_data(after["score"], player),
-                                "loss_cp": loss, "line_uci": [m.uci() for m in best[:6]]})
+                                "loss_cp": loss, "line_san": line_san, "line_uci": [m.uci() for m in best[:6]]})
             else:
                 board.push(move)
     results.sort(key=lambda item: item["loss_cp"], reverse=True)
@@ -98,6 +100,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/analyze":
             self.send_error(404)
+            return
+        if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+            self.respond(415, {"error": "Se requiere una solicitud JSON."})
+            return
+        origin = self.headers.get("Origin")
+        if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"):
+            self.respond(403, {"error": "Origen no autorizado."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
