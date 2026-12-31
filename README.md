@@ -2,7 +2,11 @@
 
 Prototipo local de entrenador de ajedrez: carga un PGN, evalúa las posiciones con Stockfish y muestra los momentos con mayor pérdida de evaluación. Ofrece cuatro perfiles de enseñanza y, de manera opcional, una explicación generada por OpenAI a partir de los datos del motor.
 
-## Ejecutar
+## Ejecutar en esta computadora
+
+Hacé doble clic en `Iniciar Grau Trainer.cmd`. Se abre el navegador y el motor queda funcionando mientras la ventana de la terminal esté abierta. Python portátil, python-chess y Stockfish 19 ya están preparados en `.runtime` en esta computadora; esa carpeta no se sube al repositorio.
+
+## Ejecutar en otra computadora
 
 Requisitos: Python 3.10 o posterior, Stockfish instalado y disponible en PATH (o su ruta completa en `STOCKFISH_PATH`). En una terminal:
 
@@ -23,4 +27,4 @@ El servidor está limitado a localhost y es para uso personal. Antes de publicar
 
 ## Alcance
 
-La profundidad es una aproximación configurable: las evaluaciones pueden cambiar con más tiempo. Los perfiles modifican la instrucción del coach, no la fuerza del motor. Las líneas están en notación UCI. El sistema no incorpora todavía una biblioteca de teoría ni procesa PDF; para ello se necesita una fuente autorizada, extracción, búsqueda y citas verificables. Las respuestas de IA pueden contener errores y deben contrastarse con la posición y el motor. No se pretende inferir la causa mental de una jugada con certeza.
+La profundidad es una aproximación configurable: las evaluaciones pueden cambiar con más tiempo. Los perfiles modifican la instrucción del coach, no la fuerza del motor. Se muestran tableros y líneas en notación algebraica. El sistema no incorpora todavía una biblioteca de teoría ni procesa PDF; para ello se necesita una fuente autorizada, extracción, búsqueda y citas verificables. Las respuestas de IA pueden contener errores y deben contrastarse con la posición y el motor. No se pretende inferir la causa mental de una jugada con certeza.
