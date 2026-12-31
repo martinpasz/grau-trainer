@@ -1,0 +1,5 @@
+Dejá en esta carpeta los libros y apuntes de teoría de ajedrez en formato PDF que quieras usar para el entrenador.
+
+Los PDF de esta carpeta no se suben automáticamente al repositorio de GitHub. El índice OCR también queda en esta computadora, en la carpeta .runtime. Si se activa el coach con IA, se envían al proveedor fragmentos breves relevantes junto con los datos del análisis.
+
+Para indexar libros nuevos o modificados, abrí Actualizar libros.cmd en la carpeta del proyecto. El reconocimiento de libros escaneados puede tardar varios minutos y se puede reanudar. Las referencias indican la página del PDF; el número impreso en el libro puede ser distinto.

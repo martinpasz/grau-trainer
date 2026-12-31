@@ -1,6 +1,9 @@
 import os
+import json
 import sys
 import unittest
+import tempfile
+from contextlib import closing
 from unittest.mock import patch
 from urllib.error import HTTPError
 from pathlib import Path
@@ -8,9 +11,41 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import chess
 import app
+import theory
 
 
 class AnalysisTests(unittest.TestCase):
+    @patch.dict(os.environ, {'OPENAI_API_KEY': 'test-only-key'})
+    @patch('app.urllib.request.urlopen')
+    @patch('app.theory.references')
+    def test_coach_receives_theory_without_placing_excerpts_in_response(self, references, urlopen):
+        references.return_value = [{'topic': 'open file', 'book': 'test.pdf', 'pdf_page': 4, 'excerpt': 'A brief example.'}]
+        urlopen.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"Explicacion de prueba"}}]}'
+        analysis = {'profile': '1000-1500', 'moments': [{'fen': chess.STARTING_FEN, 'theory_refs': []}]}
+        self.assertEqual(app.coach(analysis), 'Explicacion de prueba')
+        payload = json.loads(urlopen.call_args.args[0].data)
+        prompt_data = json.loads(payload['messages'][1]['content'])
+        self.assertEqual(prompt_data['moments'][0]['theory_refs'][0]['pdf_page'], 4)
+        self.assertEqual(analysis['moments'][0]['theory_refs'], [])
+
+    def test_retrieves_only_current_book_with_related_topic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            book = root / 'libro.pdf'
+            book.write_bytes(b'placeholder')
+            stat = book.stat()
+            db_path = root / 'index.sqlite3'
+            with closing(theory.database(db_path)) as db, db:
+                db.execute('INSERT INTO books VALUES (?, ?, ?, ?)', (book.name, stat.st_size, stat.st_mtime_ns, 1))
+                db.execute('INSERT INTO pages (book,page,text) VALUES (?,?,?)', (book.name, 12, 'The bishop pair can become more active in an open position.'))
+            board = chess.Board()
+            board.remove_piece_at(chess.C8)
+            with patch.object(theory, 'BOOKS', root):
+                refs = theory.references(board.fen(), db_path=db_path)
+                self.assertEqual([(r['book'], r['pdf_page'], r['topic']) for r in refs], [('libro.pdf', 12, 'bishop pair')])
+                book.write_bytes(b'changed book')
+                self.assertEqual(theory.references(board.fen(), db_path=db_path), [])
+
     def test_lichess_url_and_id_validation(self):
         for value in ('aBc12345', 'https://lichess.org/aBc12345',
                       'https://lichess.org/game/aBc12345',

@@ -8,6 +8,12 @@ Hacé doble clic en `Iniciar Grau Trainer.cmd`. Se abre el navegador y el motor 
 
 Para importar una partida pública de Lichess, pegá su enlace o ID en el campo de Lichess, hacé clic en «Importar partida» y después elegí tu color y analizala. Se requiere conexión a internet. También podés subir o pegar el PGN. La aplicación admite partidas de ajedrez estándar; no inicia sesión ni importa partidas privadas.
 
+## Libros de teoría
+
+Colocá los PDF en `teoria/` y abrí `Actualizar libros.cmd` para crear o actualizar un índice local por página. Si los archivos son escaneados, se necesita `pdftoppm` y Tesseract con idioma inglés; en esta computadora se preparó Tesseract dentro de `.runtime`. El OCR puede tardar varios minutos y se puede reanudar. En otras computadoras instalá ambas herramientas, ponelas en PATH y ejecutá `python theory.py`.
+
+El análisis muestra referencias que coinciden con ciertos temas presentes en la posición. Son sugerencias de lectura, no una demostración de que el concepto explique la jugada. La numeración corresponde a las páginas del PDF, que pueden diferir del número impreso. Los PDF y su índice no se incluyen en GitHub. Al activar el coach de IA, fragmentos breves de los libros pueden enviarse a OpenAI junto al análisis. El OCR puede contener errores y no interpreta de manera fiable los diagramas.
+
 ## Ejecutar en otra computadora
 
 Requisitos: Python 3.10 o posterior, Stockfish instalado y disponible en PATH (o su ruta completa en `STOCKFISH_PATH`). En una terminal:
@@ -29,6 +35,6 @@ El servidor está limitado a localhost y es para uso personal. Antes de publicar
 
 ## Alcance
 
-La profundidad es una aproximación configurable: las evaluaciones pueden cambiar con más tiempo. Los perfiles modifican la instrucción del coach, no la fuerza del motor. Se muestran tableros y líneas en notación algebraica. El sistema no incorpora todavía una biblioteca de teoría ni procesa PDF; para ello se necesita una fuente autorizada, extracción, búsqueda y citas verificables. Las respuestas de IA pueden contener errores y deben contrastarse con la posición y el motor. No se pretende inferir la causa mental de una jugada con certeza.
+La profundidad es una aproximación configurable: las evaluaciones pueden cambiar con más tiempo. Los perfiles modifican la instrucción del coach, no la fuerza del motor. Se muestran tableros y líneas en notación algebraica. Las referencias teóricas son coincidencias aproximadas por tema, no un análisis completo de la partida. Las respuestas de IA pueden contener errores y deben contrastarse con la posición y el motor. No se pretende inferir la causa mental de una jugada con certeza.
 
 Las piezas son [Sahne de BarioIsCoding](https://github.com/BarioIsCoding/Sahne-Chess-Checkers-Pieces), distribuidas bajo MIT-0. Los archivos y la licencia están en `assets/sahne/`.
