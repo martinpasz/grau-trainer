@@ -6,6 +6,8 @@ Prototipo local de entrenador de ajedrez: carga un PGN, evalúa las posiciones c
 
 Hacé doble clic en `Iniciar Grau Trainer.cmd`. Se abre el navegador y el motor queda funcionando mientras la ventana de la terminal esté abierta. Python portátil, python-chess y Stockfish 19 ya están preparados en `.runtime` en esta computadora; esa carpeta no se sube al repositorio.
 
+Para importar una partida pública de Lichess, pegá su enlace o ID en el campo de Lichess, hacé clic en «Importar partida» y después elegí tu color y analizala. Se requiere conexión a internet. También podés subir o pegar el PGN. La aplicación admite partidas de ajedrez estándar; no inicia sesión ni importa partidas privadas.
+
 ## Ejecutar en otra computadora
 
 Requisitos: Python 3.10 o posterior, Stockfish instalado y disponible en PATH (o su ruta completa en `STOCKFISH_PATH`). En una terminal:

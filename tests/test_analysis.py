@@ -1,6 +1,8 @@
 import os
 import sys
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,6 +11,34 @@ import app
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_lichess_url_and_id_validation(self):
+        for value in ('aBc12345', 'https://lichess.org/aBc12345',
+                      'https://lichess.org/game/aBc12345',
+                      'https://lichess.org/aBc12345/black#24',
+                      'https://lichess.org/aBc12345abcd'):
+            self.assertEqual(app.lichess_game_id(value), 'aBc12345')
+        for value in ('https://evil.example/aBc12345', 'http://lichess.org/aBc12345',
+                      'https://lichess.org.evil.example/aBc12345',
+                      'https://lichess.org:443/aBc12345', 'https://lichess.org/study/abcdefgh'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                app.lichess_game_id(value)
+
+    @patch('app.urllib.request.build_opener')
+    def test_import_lichess_public_game(self, build_opener):
+        stream = build_opener.return_value.open.return_value.__enter__.return_value
+        stream.read.return_value = b'[Event "Test"]\n\n1. e4 e5 2. Nf3 Nc6 *\n'
+        pgn = app.fetch_lichess_game('https://lichess.org/aBc12345/black#12')
+        self.assertIn('1. e4 e5', pgn)
+        request = build_opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.full_url, 'https://lichess.org/game/export/aBc12345?clocks=false&evals=false&opening=false')
+        stream.read.assert_called_once_with(100_001)
+
+    @patch('app.urllib.request.build_opener')
+    def test_import_lichess_missing_game(self, build_opener):
+        build_opener.return_value.open.side_effect = HTTPError('https://lichess.org/', 404, 'Not found', {}, None)
+        with self.assertRaisesRegex(ValueError, 'partida pública'):
+            app.fetch_lichess_game('aBc12345')
+
     def test_port_in_use_gets_distinct_server(self):
         first = app.create_server(0)
         self.addCleanup(first.server_close)

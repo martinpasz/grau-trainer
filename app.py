@@ -3,9 +3,11 @@ import io
 import json
 import os
 import errno
+import re
 import socket
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +31,57 @@ def score_data(score, color):
     return {"cp": value.score(), "mate": value.mate()}
 
 
+def lichess_game_id(value):
+    if not isinstance(value, str) or len(value) > 500:
+        raise ValueError("Pegá un enlace o identificador válido de Lichess.")
+    value = value.strip()
+    if re.fullmatch(r"[A-Za-z0-9]{8}(?:[A-Za-z0-9]{4})?", value):
+        return value[:8]
+    try:
+        url = urllib.parse.urlsplit(value)
+        if (url.scheme.lower() != "https" or url.hostname not in ("lichess.org", "www.lichess.org")
+                or url.username is not None or url.password is not None or url.port is not None):
+            raise ValueError
+    except ValueError:
+        raise ValueError("Usá un enlace https://lichess.org/ seguido del identificador de la partida.") from None
+    match = re.fullmatch(r"/(?:game/)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:/(?:white|black))?/?", url.path)
+    if not match:
+        raise ValueError("No pude identificar la partida. Copiá el enlace de una partida individual de Lichess.")
+    return match.group(1)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch_lichess_game(value):
+    game_id = lichess_game_id(value)
+    url = f"https://lichess.org/game/export/{game_id}?clocks=false&evals=false&opening=false"
+    request = urllib.request.Request(url, headers={"Accept": "application/x-chess-pgn", "User-Agent": "GrauTrainer/1.0"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
+            raw = response.read(100_001)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            raise ValueError("No encontré una partida pública con ese enlace. Revisalo e intentá de nuevo.") from None
+        if exc.code == 429:
+            raise ValueError("Lichess está recibiendo demasiadas solicitudes. Esperá un momento y volvé a intentar.") from None
+        raise ValueError("Lichess no pudo entregar la partida. Intentá de nuevo más tarde.") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise ValueError("No pude conectar con Lichess. Revisá tu conexión a internet.") from None
+    if len(raw) > 100_000:
+        raise ValueError("La partida es demasiado grande para importarla.")
+    try:
+        pgn = raw.decode("utf-8-sig")
+        game = chess.pgn.read_game(io.StringIO(pgn))
+        if not game or game.errors or not list(game.mainline_moves()):
+            raise ValueError
+    except (UnicodeError, ValueError):
+        raise ValueError("Lichess devolvió una partida que no pude leer.") from None
+    return pgn
+
+
 def analyze(pgn, profile, side, depth):
     if profile not in PROFILES or side not in ("white", "black", "both"):
         raise ValueError("Perfil o color inválido.")
@@ -37,6 +90,8 @@ def analyze(pgn, profile, side, depth):
     game = chess.pgn.read_game(io.StringIO(pgn))
     if not game or game.errors:
         raise ValueError("No se pudo leer el PGN. Revisá que las jugadas sean legales.")
+    if game.headers.get("Variant", "Standard").lower() not in ("standard", "from position"):
+        raise ValueError("Por ahora solo se pueden analizar partidas de ajedrez estándar.")
     nodes = list(game.mainline())
     if not nodes or len(nodes) > 300:
         raise ValueError("La partida debe tener entre 1 y 300 medias jugadas.")
@@ -129,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path != "/api/analyze":
+        if self.path not in ("/api/analyze", "/api/lichess"):
             self.send_error(404)
             return
         if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
@@ -144,6 +199,9 @@ class Handler(BaseHTTPRequestHandler):
             if length <= 0 or length > 120_000:
                 raise ValueError("Solicitud vacía o demasiado grande.")
             data = json.loads(self.rfile.read(length))
+            if self.path == "/api/lichess":
+                self.respond(200, {"pgn": fetch_lichess_game(data.get("url"))})
+                return
             depth = int(data.get("depth", 12))
             if depth < 6 or depth > 18:
                 raise ValueError("La profundidad debe estar entre 6 y 18.")
