@@ -28,3 +28,5 @@ El servidor está limitado a localhost y es para uso personal. Antes de publicar
 ## Alcance
 
 La profundidad es una aproximación configurable: las evaluaciones pueden cambiar con más tiempo. Los perfiles modifican la instrucción del coach, no la fuerza del motor. Se muestran tableros y líneas en notación algebraica. El sistema no incorpora todavía una biblioteca de teoría ni procesa PDF; para ello se necesita una fuente autorizada, extracción, búsqueda y citas verificables. Las respuestas de IA pueden contener errores y deben contrastarse con la posición y el motor. No se pretende inferir la causa mental de una jugada con certeza.
+
+Las piezas son [Sahne de BarioIsCoding](https://github.com/BarioIsCoding/Sahne-Chess-Checkers-Pieces), distribuidas bajo MIT-0. Los archivos y la licencia están en `assets/sahne/`.

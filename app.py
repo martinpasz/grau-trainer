@@ -53,12 +53,21 @@ def analyze(pgn, profile, side, depth):
                 best_san = board.san(best[0]) if best else None
                 line_san = board.variation_san(best[:6]) if best else ""
                 fen = board.fen()
+                line_board = board.copy()
+                line = []
+                for variation_move in best[:6]:
+                    san_move = line_board.san(variation_move)
+                    move_label = f"{line_board.fullmove_number}{'.' if line_board.turn else '...'} {san_move}"
+                    line_board.push(variation_move)
+                    line.append({"uci": variation_move.uci(), "san": san_move, "label": move_label,
+                                 "fen": line_board.fen()})
                 board.push(move)
                 after = engine.analyse(board, chess.engine.Limit(depth=depth)) if not board.is_game_over() else {"score": chess.engine.PovScore(chess.engine.Mate(0) if board.is_checkmate() else chess.engine.Cp(0), board.turn)}
                 a = before["score"].pov(player).score(mate_score=10000)
                 b = after["score"].pov(player).score(mate_score=10000)
                 loss = max(0, a - b)
-                results.append({"move": label, "fen": fen, "played": san, "best": best_san,
+                results.append({"move": label, "fen": fen, "played": san, "played_uci": move.uci(),
+                                "played_fen": board.fen(), "best": best_san, "line": line,
                                 "before": score_data(before["score"], player), "after": score_data(after["score"], player),
                                 "loss_cp": loss, "line_san": line_san, "line_uci": [m.uci() for m in best[:6]]})
             else:
@@ -87,12 +96,18 @@ def coach(analysis):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/":
+        if self.path == "/":
+            path = ROOT / "index.html"
+            content_type = "text/html; charset=utf-8"
+        elif self.path in {f"/assets/sahne/{color}{piece}.svg" for color in "wb" for piece in "kqrbnp"}:
+            path = ROOT / self.path.lstrip("/")
+            content_type = "image/svg+xml"
+        else:
             self.send_error(404)
             return
-        body = (ROOT / "index.html").read_bytes()
+        body = path.read_bytes()
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
