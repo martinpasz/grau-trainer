@@ -5,3 +5,4 @@ __pycache__/
 python-embed.zip
 stockfish.zip
 get-pip.py
+teoria/*.pdf
