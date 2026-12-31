@@ -1,0 +1,147 @@
+"""Grau Trainer: servidor local con Stockfish y explicación opcional con OpenAI."""
+import io
+import json
+import os
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import chess
+import chess.engine
+import chess.pgn
+
+ROOT = Path(__file__).resolve().parent
+PROFILES = {
+    "100-1000": "Explicá con palabras simples, amenazas inmediatas, piezas sin defender y seguridad del rey.",
+    "1000-1500": "Enfatizá táctica, desarrollo, actividad de piezas y planes sencillos.",
+    "1500-2000": "Profundizá en cálculo, estructura de peones, casillas débiles y planes posicionales.",
+    "2000+": "Discutí variantes críticas, evaluación dinámica y matices estratégicos con precisión.",
+}
+
+
+def score_data(score, color):
+    value = score.pov(color)
+    return {"cp": value.score(), "mate": value.mate()}
+
+
+def analyze(pgn, profile, side, depth):
+    if profile not in PROFILES or side not in ("white", "black", "both"):
+        raise ValueError("Perfil o color inválido.")
+    if not isinstance(pgn, str) or len(pgn) > 100_000:
+        raise ValueError("El PGN es inválido o demasiado largo.")
+    game = chess.pgn.read_game(io.StringIO(pgn))
+    if not game or game.errors:
+        raise ValueError("No se pudo leer el PGN. Revisá que las jugadas sean legales.")
+    nodes = list(game.mainline())
+    if not nodes or len(nodes) > 300:
+        raise ValueError("La partida debe tener entre 1 y 300 medias jugadas.")
+    bundled_engine = ROOT / ".runtime" / "engine" / "stockfish" / "stockfish-windows-x86-64-universal.exe"
+    engine_path = os.environ.get("STOCKFISH_PATH", str(bundled_engine) if bundled_engine.exists() else "stockfish")
+    results = []
+    with chess.engine.SimpleEngine.popen_uci(engine_path, timeout=15) as engine:
+        engine.configure({"Threads": 1, "Hash": 32})
+        board = game.board()
+        for node in nodes:
+            move = node.move
+            player = board.turn
+            san = board.san(move)
+            label = f"{board.fullmove_number}{'.' if player else '...'} {san}"
+            if side == "both" or (side == "white") == player:
+                before = engine.analyse(board, chess.engine.Limit(depth=depth))
+                best = before.get("pv", [])
+                best_san = board.san(best[0]) if best else None
+                line_san = board.variation_san(best[:6]) if best else ""
+                fen = board.fen()
+                board.push(move)
+                after = engine.analyse(board, chess.engine.Limit(depth=depth)) if not board.is_game_over() else {"score": chess.engine.PovScore(chess.engine.Mate(0) if board.is_checkmate() else chess.engine.Cp(0), board.turn)}
+                a = before["score"].pov(player).score(mate_score=10000)
+                b = after["score"].pov(player).score(mate_score=10000)
+                loss = max(0, a - b)
+                results.append({"move": label, "fen": fen, "played": san, "best": best_san,
+                                "before": score_data(before["score"], player), "after": score_data(after["score"], player),
+                                "loss_cp": loss, "line_san": line_san, "line_uci": [m.uci() for m in best[:6]]})
+            else:
+                board.push(move)
+    results.sort(key=lambda item: item["loss_cp"], reverse=True)
+    return {"headers": dict(game.headers), "profile": profile, "depth": depth, "moments": results[:8]}
+
+
+def coach(analysis):
+    key = os.environ.get("OPENAI_API_KEY")
+    if not key:
+        return None
+    system = ("Sos un entrenador de ajedrez que habla español rioplatense. "
+              "Usá exclusivamente los datos de Stockfish proporcionados. No inventes amenazas, variantes ni fuentes. "
+              "Si los datos no alcanzan para justificar una idea, decilo. Explicá los momentos más instructivos, "
+              "qué cambió y qué hábito conviene practicar. Las evaluaciones están desde el lado del jugador de cada jugada. "
+              + PROFILES[analysis["profile"]])
+    request = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps({
+        "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(analysis, ensure_ascii=False)}],
+        "temperature": 0.2,
+    }).encode(), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)["choices"][0]["message"]["content"]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/":
+            self.send_error(404)
+            return
+        body = (ROOT / "index.html").read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path != "/api/analyze":
+            self.send_error(404)
+            return
+        if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+            self.respond(415, {"error": "Se requiere una solicitud JSON."})
+            return
+        origin = self.headers.get("Origin")
+        if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"):
+            self.respond(403, {"error": "Origen no autorizado."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 120_000:
+                raise ValueError("Solicitud vacía o demasiado grande.")
+            data = json.loads(self.rfile.read(length))
+            depth = int(data.get("depth", 12))
+            if depth < 6 or depth > 18:
+                raise ValueError("La profundidad debe estar entre 6 y 18.")
+            result = analyze(data.get("pgn"), data.get("profile"), data.get("side"), depth)
+            result["coach"] = None
+            result["coach_error"] = None
+            if data.get("coach"):
+                try:
+                    result["coach"] = coach(result)
+                    if result["coach"] is None:
+                        result["coach_error"] = "Falta configurar OPENAI_API_KEY en el servidor."
+                except (urllib.error.URLError, KeyError, ValueError, TimeoutError):
+                    result["coach_error"] = "No se pudo obtener la explicación de IA. El análisis del motor sigue disponible."
+            self.respond(200, result)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            self.respond(400, {"error": str(exc)})
+        except (OSError, chess.engine.EngineError, chess.engine.EngineTerminatedError):
+            self.respond(500, {"error": "No se pudo iniciar o ejecutar Stockfish. Revisá STOCKFISH_PATH."})
+
+    def respond(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"Grau Trainer: http://127.0.0.1:{port}")
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
