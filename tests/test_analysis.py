@@ -12,9 +12,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import chess
 import app
 import theory
+import openings
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_opening_identification_and_transposition(self):
+        one = chess.Board()
+        for san in ('d4', 'd5', 'Nf3', 'Nf6', 'Bf4'):
+            one.push_san(san)
+        two = chess.Board()
+        for san in ('Nf3', 'Nf6', 'd4', 'd5', 'Bf4'):
+            two.push_san(san)
+        name = openings.identify(one)
+        self.assertIsNotNone(name)
+        self.assertIn('London', name['name'])
+        self.assertEqual(name, openings.identify(two))
+
     @patch.dict(os.environ, {'OPENAI_API_KEY': 'test-only-key'})
     @patch('app.urllib.request.urlopen')
     @patch('app.theory.references')

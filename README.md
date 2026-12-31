@@ -8,6 +8,8 @@ Hacé doble clic en `Iniciar Grau Trainer.cmd`. Se abre el navegador y el motor 
 
 Para importar una partida pública de Lichess, pegá su enlace o ID en el campo de Lichess, hacé clic en «Importar partida» y después elegí tu color y analizala. Se requiere conexión a internet. También podés subir o pegar el PGN. La aplicación admite partidas de ajedrez estándar; no inicia sesión ni importa partidas privadas.
 
+Las aperturas se identifican localmente por posición usando la base abierta [chess-openings de Lichess](https://github.com/lichess-org/chess-openings) (CC0), incluida en `assets/openings`. Si no existe un nombre para la posición actual se muestra la última apertura reconocida. La base da nombres y ECO, no estadísticas de partidas ni una valoración de las jugadas. El explorador en vivo de Lichess requiere autenticación y no está conectado en esta versión.
+
 ## Libros de teoría
 
 Colocá los PDF en `teoria/` y abrí `Actualizar libros.cmd` para crear o actualizar un índice local por página. Si los archivos son escaneados, se necesita `pdftoppm` y Tesseract con idioma inglés; en esta computadora se preparó Tesseract dentro de `.runtime`. El OCR puede tardar varios minutos y se puede reanudar. En otras computadoras instalá ambas herramientas, ponelas en PATH y ejecutá `python theory.py`.
