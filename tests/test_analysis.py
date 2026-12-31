@@ -87,6 +87,8 @@ class AnalysisTests(unittest.TestCase):
             self.skipTest('Stockfish no está configurado para esta prueba')
         result = app.analyze('1. f3 e5 2. g4 Qh4#', '100-1000', 'both', 6)
         self.assertEqual(result['api_version'], 2)
+        self.assertEqual([m['move'] for m in result['moments']], ['1. f3', '1... e5', '2. g4', '2... Qh4#'])
+        self.assertEqual(len(app.analyze('1. f3 e5', '100-1000', 'white', 6)['moments']), 2)
         mistake = next(m for m in result['moments'] if m['move'] == '2. g4')
         position = chess.Board(mistake['fen'])
         position.push_uci(mistake['played_uci'])

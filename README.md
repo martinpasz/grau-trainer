@@ -1,6 +1,6 @@
 # Grau Trainer
 
-Prototipo local de entrenador de ajedrez: carga un PGN, evalúa las posiciones con Stockfish y muestra los momentos con mayor pérdida de evaluación. Ofrece cuatro perfiles de enseñanza y, de manera opcional, una explicación generada por OpenAI a partir de los datos del motor.
+Prototipo local de entrenador de ajedrez: carga un PGN, evalúa las posiciones con Stockfish y permite recorrer todas las jugadas en orden desde la posición inicial. Ofrece cuatro perfiles de enseñanza y, de manera opcional, una explicación de cada jugada generada por OpenAI a partir de los datos del motor.
 
 ## Ejecutar en esta computadora
 

@@ -108,33 +108,29 @@ def analyze(pgn, profile, side, depth):
             player = board.turn
             san = board.san(move)
             label = f"{board.fullmove_number}{'.' if player else '...'} {san}"
-            if side == "both" or (side == "white") == player:
-                before = engine.analyse(board, chess.engine.Limit(depth=depth))
-                best = before.get("pv", [])
-                best_san = board.san(best[0]) if best else None
-                line_san = board.variation_san(best[:6]) if best else ""
-                fen = board.fen()
-                line_board = board.copy()
-                line = []
-                for variation_move in best[:6]:
-                    san_move = line_board.san(variation_move)
-                    move_label = f"{line_board.fullmove_number}{'.' if line_board.turn else '...'} {san_move}"
-                    line_board.push(variation_move)
-                    line.append({"uci": variation_move.uci(), "san": san_move, "label": move_label,
-                                 "fen": line_board.fen()})
-                board.push(move)
-                after = engine.analyse(board, chess.engine.Limit(depth=depth)) if not board.is_game_over() else {"score": chess.engine.PovScore(chess.engine.Mate(0) if board.is_checkmate() else chess.engine.Cp(0), board.turn)}
-                a = before["score"].pov(player).score(mate_score=10000)
-                b = after["score"].pov(player).score(mate_score=10000)
-                loss = max(0, a - b)
-                results.append({"move": label, "fen": fen, "played": san, "played_uci": move.uci(),
-                                "played_fen": board.fen(), "best": best_san, "line": line,
-                                "before": score_data(before["score"], player), "after": score_data(after["score"], player),
-                                "loss_cp": loss, "line_san": line_san, "line_uci": [m.uci() for m in best[:6]]})
-            else:
-                board.push(move)
-    results.sort(key=lambda item: item["loss_cp"], reverse=True)
-    moments = results[:8]
+            before = engine.analyse(board, chess.engine.Limit(depth=depth))
+            best = before.get("pv", [])
+            best_san = board.san(best[0]) if best else None
+            line_san = board.variation_san(best[:6]) if best else ""
+            fen = board.fen()
+            line_board = board.copy()
+            line = []
+            for variation_move in best[:6]:
+                san_move = line_board.san(variation_move)
+                move_label = f"{line_board.fullmove_number}{'.' if line_board.turn else '...'} {san_move}"
+                line_board.push(variation_move)
+                line.append({"uci": variation_move.uci(), "san": san_move, "label": move_label,
+                             "fen": line_board.fen()})
+            board.push(move)
+            after = engine.analyse(board, chess.engine.Limit(depth=depth)) if not board.is_game_over() else {"score": chess.engine.PovScore(chess.engine.Mate(0) if board.is_checkmate() else chess.engine.Cp(0), board.turn)}
+            a = before["score"].pov(player).score(mate_score=10000)
+            b = after["score"].pov(player).score(mate_score=10000)
+            loss = max(0, a - b)
+            results.append({"move": label, "fen": fen, "played": san, "played_uci": move.uci(),
+                            "played_fen": board.fen(), "best": best_san, "line": line,
+                            "before": score_data(before["score"], player), "after": score_data(after["score"], player),
+                            "loss_cp": loss, "line_san": line_san, "line_uci": [m.uci() for m in best[:6]]})
+    moments = results
     for moment in moments:
         moment['theory_refs'] = [{k: v for k, v in ref.items() if k != 'excerpt'} for ref in theory.references(moment['fen'])]
     return {"api_version": 2, "headers": dict(game.headers), "profile": profile, "depth": depth, "moments": moments}
@@ -194,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path not in ("/api/analyze", "/api/lichess"):
+        if self.path not in ("/api/analyze", "/api/lichess", "/api/coach"):
             self.send_error(404)
             return
         if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
@@ -211,6 +207,17 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if self.path == "/api/lichess":
                 self.respond(200, {"pgn": fetch_lichess_game(data.get("url"))})
+                return
+            if self.path == "/api/coach":
+                if data.get('profile') not in PROFILES or not isinstance(data.get('moment'), dict):
+                    raise ValueError('Falta seleccionar una jugada y un perfil válido.')
+                try:
+                    explanation = coach({'profile': data['profile'], 'moments': [data['moment']]})
+                except (urllib.error.URLError, KeyError, ValueError, TimeoutError, OSError):
+                    raise ValueError('No se pudo obtener la explicación de IA. Revisá la conexión y la configuración.') from None
+                if explanation is None:
+                    raise ValueError('Falta configurar OPENAI_API_KEY en el servidor.')
+                self.respond(200, {'coach': explanation})
                 return
             depth = int(data.get("depth", 12))
             if depth < 6 or depth > 18:
